@@ -1,0 +1,29 @@
+{
+  "name": "outthere-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch src/server.js",
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "test": "node test-support/runIntegration.js",
+    "test:unit": "node --test",
+    "seed": "node --env-file-if-exists=.env src/seed/run.js"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "cookie-parser": "1.4",
+    "express": "^5.2.0",
+    "express-rate-limit": "^8.7.6",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.0.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "mongodb-memory-server-core": "^12.0.0",
+    "supertest": "^7.3.2"
+  }
+}

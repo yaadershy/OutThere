@@ -2,90 +2,205 @@
 
 > Life beyond the usual.
 
-## 1. Project name and description
-OutThere is a planned MERN application that helps people escape repetitive routines through personalized real-world side quests. Users discover activities suited to their mood, time, budget and interests, complete adventures and collect memories.
+[Architecture and API](#4-application-architecture) · [Setup](#5-setup-and-installation-instructions) · [Run and test](#6-instructions-to-run-the-application) · [Demo](#7-screenshots-or-short-demonstration)
 
-**Status:** Planning stage. Features and commands below describe the intended implementation, not a verified working release.
+## 1. Project name and description
+
+OutThere is a MERN application for discovering small, real-world adventures. Users choose what fits their day, get a personalised side quest, and record completed experiences in a private journal and Adventure Passport.
 
 ## 2. Features and functionality
-- User registration and login.
-- Curated quest library with mood, category, duration, cost and company filters.
-- Randomized recommendations with recent-quest avoidance.
-- Accept, skip, abandon and complete quests.
-- Private adventure journal with reflections and ratings.
-- Adventure passport with achievements and progress.
-- Responsive interface, validation and accessible error states.
+
+| Area | Implemented features |
+| --- | --- |
+| Account | Registration, sign-in, sign-out, profile, and saved discovery preferences |
+| Discovery | Get recommendations and rerolls across 100 curated quests matched to mood, time, INR budget, company, setting, difficulty, and interests. Accept a quest from its adventure ticket. |
+| Dashboard | Complete or abandon active quests and view recent completions, earned XP, and most-completed categories |
+| Private journal | Filter and paginate completed adventures and edit reflections, ratings, and optional image URLs |
+| Adventure Passport | Category stamps, eight achievement milestones, and progress derived from completed adventures |
+
+The public landing page shows example quests and a labelled sample passport.
 
 ## 3. Technologies used
-Planned: MongoDB, Express.js, React, Node.js, Mongoose, Vite, JWT, bcrypt, Zod, Vitest and Supertest. Final dependency choices will be recorded after implementation.
+
+| Layer | Technologies |
+| --- | --- |
+| Frontend | React, React Router, Vite, Tailwind CSS, and Lucide |
+| API and persistence | Node.js, Express, MongoDB, Mongoose, and Zod |
+| Authentication | bcrypt, JWT, HTTP-only cookies, and MongoDB-backed sessions |
+| Testing | Vitest, React Testing Library, and jsdom on the client. Node.js test runner, Supertest, and disposable MongoDB on the server. |
 
 ## 4. Application architecture
+
 ```mermaid
-flowchart TD
-  A[React client] -->|REST API| B[Express server]
-  B --> C[Authentication and validation]
-  C --> D[Quest and journal services]
-  D --> E[(MongoDB)]
+flowchart LR
+  UI["React pages and auth state"] --> Client["Shared fetch client"]
+  Client -->|"Same-origin /api/v1"| API["Express routes"]
+  API --> Middleware["Origin checks, session verification and Zod validation"]
+  Middleware --> Controllers["Controllers"]
+  Controllers --> Services["Recommendation, adventure and passport services"]
+  Services --> Models["Mongoose models"]
+  Models --> DB[("MongoDB")]
 ```
 
-Planned structure:
-```
-client/       React pages, components, API client
-server/       Routes, controllers, services, models, middleware
-server/tests/ Automated tests
-docs/         Demonstration and development evidence
+Vite proxies API requests to Express during development. In production, Express serves `client/dist` and the API from the same origin. Login issues a 30-minute JWT in an HTTP-only, SameSite=Lax cookie with Secure enabled over HTTPS. Protected routes verify the JWT and its live MongoDB session. Logout revokes that session, and state-changing API requests require the configured browser origin.
+
+### Repository structure
+
+```text
+client/
+  public/images/      Landing page artwork
+  src/api/           Same-origin API client
+  src/auth/          Session state
+  src/components/    Shared layout and feature components
+  src/content/       Landing content and preference options
+  src/pages/         Public and authenticated screens
+  test/              API configuration and React interaction tests
+server/
+  src/config/        Environment and MongoDB configuration
+  src/routes/        API route definitions
+  src/middleware/    Authentication, validation, and error responses
+  src/controllers/   HTTP handlers
+  src/services/      Business logic and database operations
+  src/validation/    Zod request schemas
+  src/models/        Mongoose schemas and indexes
+  src/seed/          Quest catalog and idempotent seeder
+  test/              Unit and HTTP integration tests
+  test-support/      Supertest helpers and disposable MongoDB runner
+docs/screenshots/     Captures from a local demo run
 ```
 
-Data models: User, Quest, Adventure. Achievements are derived from completed adventures. Server-side rules enforce ownership and prevent duplicate completion rewards.
+### Database models
+
+| Model | Responsibility |
+| --- | --- |
+| `User` | Profile, unique normalised email, bcrypt hash, discovery preferences, and the previous recommendation |
+| `Quest` | Seeded quest metadata, activation status, estimated time and cost, safety notes, and XP reward. A unique slug makes seeding repeatable. |
+| `Adventure` | Owner, quest, lifecycle status, journal fields, and snapshots of category, estimated cost, and promised XP. A partial unique index limits each user to one active attempt per quest. |
+| `Session` | JWT ID, owner, and expiry. A TTL index cleans up expired sessions. |
+
+Completion atomically updates an owned adventure from `accepted` to `completed` and records XP once. Repeated completion requests return the saved adventure. The passport aggregates completed records for milestones, stamps, and XP totals.
+
+### REST API overview
+
+Paths are relative to `/api/v1`. Protected routes use the session cookie. For direct write requests, send an `Origin` matching `APP_ORIGIN` and use JSON for request bodies.
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /health` | API and database readiness |
+| `POST /auth/register`, `POST /auth/login` | Create an account or sign in |
+| `GET /auth/me`, `PATCH /auth/preferences` | Read the signed-in profile or update preferences |
+| `POST /auth/logout` | Revoke the current session |
+| `POST /recommendations`, `POST /recommendations/reroll` | Get a ranked recommendation or reroll |
+| `POST /adventures` | Accept a quest by `questId` |
+| `GET /adventures/active`, `GET /adventures/history` | List active or terminal adventures with pagination |
+| `GET /adventures/:id` | Read an owned adventure |
+| `POST /adventures/:id/complete`, `POST /adventures/:id/abandon` | Finish an accepted adventure |
+| `GET /adventures/journal`, `PATCH /adventures/:id/journal` | List journal entries by category and page, or edit a completed entry |
+| `GET /adventures/progress` | Get completion totals, XP, category counts, stamps, and achievement progress |
+
+Errors use `{ "error": { "code": "...", "message": "..." } }`. Unknown and unowned adventures return `404`, and conflicting lifecycle actions return `409`.
+
+### Recommendation algorithm
+
+1. Filter to active quests that fit the time, budget, company, and setting. Exclude quests already active for the user.
+2. Avoid the previous recommendation when another eligible quest exists. Among those alternatives, prefer quests the user has not completed in the last 14 days.
+3. Score candidates by mood match (30%), interest match (25%), novelty (20%), category ratings (15%), and difficulty match (10%). Missing ratings receive a neutral score. Ratings and older novelty use the latest 100 completions.
+4. Randomly draw from up to five quests within 0.15 of the top score, weighted by score. An empty pool returns `200` with `quest: null` and `reason: "NO_ELIGIBLE_QUESTS"`.
+
+The recommender uses JavaScript and the curated catalog. It calls no external AI service.
 
 ## 5. Setup and installation instructions
-Planned prerequisites: Node.js 22+, npm, Git and MongoDB (local or Atlas).
-```bash
-git clone https://github.com/yaadershy/OutThere.git
-cd OutThere
-npm --prefix server install
-npm --prefix client install
-```
-Create server/.env from the planned .env.example with MONGODB_URI, JWT_SECRET, PORT and CLIENT_ORIGIN. Never commit credentials. Configure the client API base URL in client/.env.
 
-These commands are provisional until the application files exist.
+Use Node.js 22.12 or newer, npm, and a reachable MongoDB instance. Run the following commands from the repository root.
+
+```bash
+npm --prefix server ci
+npm --prefix client ci
+cp server/.env.example server/.env
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+```
+
+Put the generated value in `JWT_SECRET` in your local `server/.env` and configure your MongoDB URI. On Windows, use `npm.cmd` if PowerShell blocks the npm shim.
+
+### Environment variables
+
+| Variable | Scope | Purpose |
+| --- | --- | --- |
+| `MONGODB_URI` | Server | Required application database URI |
+| `JWT_SECRET` | Server | Required 32-byte base64url signing key. Keep it server-only. |
+| `APP_ORIGIN` | Server | Exact browser origin, with no path or trailing slash. Defaults to `http://localhost:5173` in development. Production requires HTTPS. |
+| `NODE_ENV` | Server | Defaults to `development`. Set to `production` to serve the built client. |
+| `HOST`, `PORT` | Server | Bind address and port. Default to `127.0.0.1` and `5000`. |
+| `TRUST_PROXY` | Server | Optional list of trusted proxy IPs or CIDRs, separated by commas |
+| `VITE_API_BASE_URL` | Client | Public same-origin API path. Defaults to `/api/v1`. |
+| `API_PROXY_TARGET` | Client dev server | Express proxy target. Defaults to `http://127.0.0.1:5000`. |
+| `MONGOD_BINARY` | Test runner | Optional path to a compatible local MongoDB executable for offline testing |
+
+Use the provided [.env examples](server/.env.example) for server values and [client defaults](client/.env.example) when changing the Vite proxy. Keep secrets out of client variables and version control.
 
 ## 6. Instructions to run the application
-Planned commands (not yet runnable):
+
+Start MongoDB, then seed the catalog and run the API.
+
 ```bash
 npm --prefix server run seed
 npm --prefix server run dev
-# In a second terminal
+```
+
+Start Vite in a second terminal.
+
+```bash
 npm --prefix client run dev
 ```
-Expected local addresses: frontend http://localhost:5173 and API http://localhost:5000.
-Planned tests: npm --prefix server test and npm --prefix client test.
+
+Open [localhost:5173](http://localhost:5173) and register to try **Discover → Accept → Complete → Journal → Passport**. Check MongoDB readiness at [the proxied health endpoint](http://localhost:5173/api/v1/health). The seed is idempotent and reports inserted and existing quests.
+
+For production, configure the server environment with `NODE_ENV=production`, an HTTPS `APP_ORIGIN`, `MONGODB_URI`, and `JWT_SECRET`. Serve the app behind an HTTPS reverse proxy.
+
+```bash
+npm --prefix client run build
+npm --prefix server start
+```
+
+### Testing
+
+Verified on 10 December 2026 with Node.js 22.17.0.
+
+| Command | Verified result |
+| --- | --- |
+| `npm --prefix client test` | 8 passed, 0 failed, 0 skipped |
+| `npm --prefix server test` | 30 passed, 0 failed, 0 skipped against disposable MongoDB 8.0.40 |
+| `npm --prefix client run build` | Production build passed |
+
+The full server suite launches a loopback-only MongoDB process with temporary storage. The first run can download MongoDB. Use `MONGOD_BINARY` for an offline run, or `npm --prefix server run test:unit` to skip the database-backed suites. Client tests exercise real React components with intercepted fetch responses.
 
 ## 7. Screenshots or short demonstration
-Pending implementation. Add actual screenshots of discovery, quest completion, journal and passport, plus a demo link if deployed.
+
+Captured from the running application with a disposable MongoDB instance and a demo account. The flow began with a seeded recommendation and ended with a saved journal entry and an earned passport stamp.
+
+![OutThere landing page showing the Life beyond the usual hero and illustrated travel postcard](docs/screenshots/landing.jpg)
+
+[Quest discovery](docs/screenshots/discovery.jpg) · [Saved journal entry](docs/screenshots/journal.jpg) · [Adventure Passport](docs/screenshots/passport.jpg)
+
+**Recorded demonstration and hosted deployment** are pending.
 
 ## 8. AI development experience — Code0
-Required extension: [Code0 for VS Code](https://marketplace.visualstudio.com/items?itemName=frigga.code0).
 
-Code0 has not yet been used or verified in this project. ChatGPT assisted with initial planning and README drafting; this is not a substitute for Code0. Record actual prompts, suggestions, changes, independent checks and outcomes during development.
+**Evidence pending.** ChatGPT assisted with implementation and documentation during development. This section awaits the author's Code0 activity records.
 
 ## 9. Specific Code0 development tasks
-The following are planned activities, not completed usage claims.
 
-| Task | Independent verification | Outcome |
-| --- | --- | --- |
-| Review MongoDB schemas and indexes | Inspect models and run database tests | Pending |
-| Review quest recommendation logic | Test hard filters, novelty and empty results | Pending |
-| Assist React component development | Check responsive UI and user flows | Pending |
-| Review completion API | Test authorization and duplicate requests | Pending |
-| Debug and refactor | Run tests and review changes | Pending |
+**Evidence pending.** Three to five verified tasks are required. Each entry will identify the development task, the Code0 assistance received, the author's independent verification, and the final outcome.
 
-## Development plan
-- Phase 1: Scaffold client/server, environment examples, data models and seed library.
-- Phase 2: Implement authentication, recommendation service and adventure lifecycle.
-- Phase 3: Build discovery UI, active quests, journal and passport.
-- Phase 4: Test invalid input, authorization, empty results, duplicate completion and database operations.
-- Phase 5: Capture actual demo, document Code0 evidence, verify clean installation and prepare submission.
+## Known limitations
 
-## Scope and limitations
-Initial release excludes live location tracking, multiplayer, external AI APIs and photographic verification. Quest completion is self-reported. Budget estimates are approximate. Recommendations use curated safe activities and never relax hard budget or time limits without user consent.
+- Quests come from a curated catalog. Price and time estimates vary by location, and completion is self-reported.
+- The journal accepts image URLs. Image uploads and live location tracking are outside this release.
+- Login throttling is per Express process. Multi-replica deployment requires shared or edge rate limiting.
+- Legacy adventures with no captured cost contribute to completion and XP totals. Zero Budget Hero counts adventures with a recorded zero cost.
+
+## Future enhancements
+
+- Expand regional catalog coverage and add optional accessibility metadata.
+- Add account recovery and email verification.
+- Add persistent browser end-to-end tests for the complete discovery and journal flow.
