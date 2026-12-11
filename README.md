@@ -181,7 +181,11 @@ Captured from the running application with a disposable MongoDB instance and a d
 
 ## 8. AI development experience — Code0
 
-The author used Code0 for repository review, security review, bug hunting, and test review and additions. ChatGPT assisted with initial implementation and independently checked the resulting changes. The table records Code0's reported activity and the checks reproduced against the current repository. The author independently verified the work on 10 December 2026. The command results and browser checks below are from the separate follow-up on 11 December 2026.
+During the development of OutThere, I used Code0 for repository review, security analysis, bug identification, and test review and implementation. ChatGPT assisted with the initial implementation and additional code verification.
+
+The table below documents the specific tasks performed using Code0, how its suggestions contributed to development, the checks I independently performed, and the final outcomes.
+
+I independently reviewed and verified the implementation on 10 December 2026, followed by additional command-line testing and browser-based validation on 11 December 2026.
 
 ## 9. Specific Code0 development tasks
 
