@@ -6,6 +6,7 @@ import { readAuthEnv } from '../src/config/env.js';
 import { User } from '../src/models/User.js';
 import { Quest } from '../src/models/Quest.js';
 import { starterQuests } from '../src/seed/quests.js';
+import { loginBody, preferencesBody, registrationBody } from '../src/validation/auth.js';
 import { connectTestDatabase, integrationSkip } from '../test-support/database.js';
 import { startTestApi } from '../test-support/http.js';
 
@@ -59,6 +60,24 @@ test('production requires a valid signing secret and HTTPS origin', () => {
     JWT_SECRET: randomBytes(32).toString('base64url'),
     APP_ORIGIN: 'http://outthere.example',
   }), /HTTPS/);
+});
+
+test('auth validation enforces password character and byte limits and rejects unknown fields', () => {
+  const registration = { name: 'Boundary Tester', email: 'boundary@example.com' };
+  assert.equal(registrationBody.safeParse({ ...registration, password: 'a'.repeat(11) }).success, false);
+  assert.equal(registrationBody.safeParse({ ...registration, password: 'a'.repeat(12) }).success, true);
+  assert.equal(registrationBody.safeParse({ ...registration, password: 'é'.repeat(36) }).success, true);
+  assert.equal(registrationBody.safeParse({ ...registration, password: 'é'.repeat(37) }).success, false);
+  assert.equal(registrationBody.safeParse({ ...registration, password: 'a'.repeat(12), role: 'admin' }).success, false);
+  assert.equal(registrationBody.safeParse({ ...registration, email: 'not-an-email', password: 'a'.repeat(12) }).success, false);
+  assert.equal(loginBody.safeParse({ email: ' Boundary@Example.com ', password: 'x' }).success, true);
+  assert.equal(loginBody.safeParse({ email: 'boundary@example.com', password: '' }).success, false);
+  assert.equal(preferencesBody.safeParse({}).success, false);
+  assert.equal(preferencesBody.safeParse({ preferences: {} }).success, false);
+  assert.equal(preferencesBody.safeParse({ interests: ['nature', 'nature'] }).success, false);
+  assert.equal(preferencesBody.safeParse({ preferences: { availableMinutes: 0 } }).success, false);
+  assert.equal(preferencesBody.safeParse({ preferences: { maxBudgetInr: -1 } }).success, false);
+  assert.equal(preferencesBody.safeParse({ preferences: { mood: null } }).success, true);
 });
 
 test('MongoDB authentication: registration, login, ownership and revocation', {

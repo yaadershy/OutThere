@@ -1,0 +1,25 @@
+{
+  "name": "outthere",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OutThere — real-world side quest discovery platform (MERN)",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server ci && npm --prefix client ci",
+    "dev": "concurrently \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix client run build",
+    "test": "npm --prefix client test && npm --prefix server test",
+    "verify": "npm run install:all && npm run build && npm run test"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "engines": {
+    "node": ">=22.12.0",
+    "npm": ">=10.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yaadershy/OutThere.git"
+  },
+  "license": "MIT"
+}

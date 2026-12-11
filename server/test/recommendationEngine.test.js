@@ -148,3 +148,13 @@ test('recommendation payload rejects malformed values, duplicate interests, and 
     assert.equal(recommendationBody.safeParse({ ...preferences, ...update }).success, false);
   }
 });
+
+test('recommendation payload accepts exact numeric boundaries and empty interests', () => {
+  assert.equal(recommendationBody.safeParse({ ...preferences, availableMinutes: 1 }).success, true);
+  assert.equal(recommendationBody.safeParse({ ...preferences, availableMinutes: 1440 }).success, true);
+  assert.equal(recommendationBody.safeParse({ ...preferences, availableMinutes: 1441 }).success, false);
+  assert.equal(recommendationBody.safeParse({ ...preferences, maxBudgetInr: 0 }).success, true);
+  assert.equal(recommendationBody.safeParse({ ...preferences, maxBudgetInr: Number.MAX_SAFE_INTEGER }).success, true);
+  assert.equal(recommendationBody.safeParse({ ...preferences, maxBudgetInr: Number.MAX_SAFE_INTEGER + 1 }).success, false);
+  assert.equal(recommendationBody.safeParse({ ...preferences, interests: [] }).success, true);
+});

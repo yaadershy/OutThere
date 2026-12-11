@@ -7,6 +7,7 @@ import { Adventure } from '../src/models/Adventure.js';
 import { Quest } from '../src/models/Quest.js';
 import { starterQuests } from '../src/seed/quests.js';
 import { getAdventureProgress } from '../src/services/adventureService.js';
+import { adventurePagination, journalBody, journalPagination } from '../src/validation/adventures.js';
 import { connectTestDatabase, integrationSkip } from '../test-support/database.js';
 import { startTestApi } from '../test-support/http.js';
 
@@ -22,6 +23,29 @@ async function expectError(response, status, code) {
   const body = await expectJson(response, status);
   assert.equal(body.error.code, code);
 }
+
+test('adventure validation coerces pagination and enforces journal update boundaries', () => {
+  assert.deepEqual(adventurePagination.parse({}), { page: 1, limit: 20 });
+  assert.deepEqual(adventurePagination.parse({ page: '2', limit: '100' }), { page: 2, limit: 100 });
+  for (const query of [
+    { page: '0' }, { page: '01' }, { page: '1.5' }, { page: '-1' }, { page: '1000001' },
+    { limit: '0' }, { limit: '01' }, { limit: '101' }, { userId: '507f1f77bcf86cd799439011' },
+  ]) {
+    assert.equal(adventurePagination.safeParse(query).success, false, JSON.stringify(query));
+  }
+  assert.deepEqual(journalPagination.parse({ category: 'nature' }), { page: 1, limit: 20, category: 'nature' });
+  assert.equal(journalPagination.safeParse({ category: 'unknown' }).success, false);
+
+  assert.equal(journalBody.safeParse({}).success, false);
+  assert.equal(journalBody.safeParse({ experienceRating: 0 }).success, false);
+  assert.equal(journalBody.safeParse({ experienceRating: 6 }).success, false);
+  assert.equal(journalBody.safeParse({ experienceRating: 5 }).success, true);
+  assert.equal(journalBody.safeParse({ experienceRating: null }).success, true);
+  assert.equal(journalBody.safeParse({ imageUrl: null }).success, true);
+  assert.equal(journalBody.safeParse({ imageUrl: 'https://user:pass@example.com/image.png' }).success, false);
+  assert.equal(journalBody.safeParse({ imageUrl: 'javascript:alert(1)' }).success, false);
+  assert.equal(journalBody.safeParse({ status: 'completed' }).success, false);
+});
 
 test('adventure REST API supports recommendation through journal and prevents duplicate XP', {
   skip: integrationSkip,

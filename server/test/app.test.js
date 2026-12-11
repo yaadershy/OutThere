@@ -39,6 +39,51 @@ test('health reports database readiness and API errors use JSON', async () => {
   }
 });
 
+test('API and error responses carry the security headers set by the app', async () => {
+  const server = createApp({ checkDatabase: () => true }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const baseUrl = `http://127.0.0.1:${server.address().port}/api/v1`;
+
+  try {
+    for (const response of [
+      await fetch(`${baseUrl}/health`),
+      await fetch(`${baseUrl}/missing`),
+    ]) {
+      assert.match(response.headers.get('content-security-policy'), /default-src 'self'/);
+      assert.match(response.headers.get('content-security-policy'), /script-src 'self'/);
+      assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(response.headers.get('x-frame-options'), 'DENY');
+      assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+      assert.equal(response.headers.get('permissions-policy'), 'camera=(), microphone=(), geolocation=()');
+      assert.equal(response.headers.get('x-powered-by'), null);
+      await response.arrayBuffer();
+    }
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  }
+});
+
+test('journal image policy allows HTTP previews only on HTTP deployments', async () => {
+  for (const secure of [false, true]) {
+    const server = createApp({
+      checkDatabase: () => true,
+      authConfig: { secure, secret: Buffer.alloc(32), origin: secure ? 'https://example.test' : 'http://localhost:5173' },
+    }).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    try {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/health`);
+      const sources = response.headers.get('content-security-policy').match(/img-src ([^;]+)/)[1].split(' ');
+      assert.ok(sources.includes('https:'));
+      assert.equal(sources.includes('http:'), !secure);
+      await response.arrayBuffer();
+    } finally {
+      await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
+  }
+});
+
 test('invalid environment exposes field names only', () => {
   assert.throws(
     () => readEnv({ MONGODB_URI: 'private-invalid-value', PORT: '0' }),

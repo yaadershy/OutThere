@@ -27,7 +27,7 @@ The public landing page shows example quests and a labelled sample passport.
 | Frontend | React, React Router, Vite, Tailwind CSS, and Lucide |
 | API and persistence | Node.js, Express, MongoDB, Mongoose, and Zod |
 | Authentication | bcrypt, JWT, HTTP-only cookies, and MongoDB-backed sessions |
-| Testing | Vitest, React Testing Library, and jsdom on the client. Node.js test runner, Supertest, and disposable MongoDB on the server. |
+| Testing | Vitest 4.1.12, React Testing Library, and jsdom on the client. Node.js test runner, Supertest, and disposable MongoDB on the server. |
 
 ## 4. Application architecture
 
@@ -47,6 +47,7 @@ Vite proxies API requests to Express during development. In production, Express 
 ### Repository structure
 
 ```text
+package.json         Shared install, development, build, and test scripts
 client/
   public/images/      Landing page artwork
   src/api/           Same-origin API client
@@ -114,13 +115,12 @@ The recommender uses JavaScript and the curated catalog. It calls no external AI
 Use Node.js 22.12 or newer, npm, and a reachable MongoDB instance. Run the following commands from the repository root.
 
 ```bash
-npm --prefix server ci
-npm --prefix client ci
+npm run install:all
 cp server/.env.example server/.env
 node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
 ```
 
-Put the generated value in `JWT_SECRET` in your local `server/.env` and configure your MongoDB URI. On Windows, use `npm.cmd` if PowerShell blocks the npm shim.
+Put the generated value in `JWT_SECRET` in your local `server/.env` and configure your MongoDB URI. In PowerShell, copy the environment file with `Copy-Item server/.env.example server/.env`. Use `npm.cmd` if PowerShell blocks the npm shim.
 
 ### Environment variables
 
@@ -140,17 +140,11 @@ Use the provided [.env examples](server/.env.example) for server values and [cli
 
 ## 6. Instructions to run the application
 
-Start MongoDB, then seed the catalog and run the API.
+Start MongoDB, seed the catalog, and launch the API and Vite together from the repository root.
 
 ```bash
 npm --prefix server run seed
-npm --prefix server run dev
-```
-
-Start Vite in a second terminal.
-
-```bash
-npm --prefix client run dev
+npm run dev
 ```
 
 Open [localhost:5173](http://localhost:5173) and register to try **Discover → Accept → Complete → Journal → Passport**. Check MongoDB readiness at [the proxied health endpoint](http://localhost:5173/api/v1/health). The seed is idempotent and reports inserted and existing quests.
@@ -158,21 +152,22 @@ Open [localhost:5173](http://localhost:5173) and register to try **Discover → 
 For production, configure the server environment with `NODE_ENV=production`, an HTTPS `APP_ORIGIN`, `MONGODB_URI`, and `JWT_SECRET`. Serve the app behind an HTTPS reverse proxy.
 
 ```bash
-npm --prefix client run build
+npm run build
 npm --prefix server start
 ```
 
 ### Testing
 
-Verified on 10 December 2026 with Node.js 22.17.0.
+Reverified on 11 December 2026 with Node.js 22.17.0.
 
 | Command | Verified result |
 | --- | --- |
-| `npm --prefix client test` | 8 passed, 0 failed, 0 skipped |
-| `npm --prefix server test` | 30 passed, 0 failed, 0 skipped against disposable MongoDB 8.0.40 |
+| `npm test` | 55 passed, 0 failed, 0 skipped across both suites |
+| `npm --prefix client test` | 20 passed, 0 failed, 0 skipped |
+| `npm --prefix server test` | 35 passed, 0 failed, 0 skipped against disposable MongoDB 8.0.40 |
 | `npm --prefix client run build` | Production build passed |
 
-The full server suite launches a loopback-only MongoDB process with temporary storage. The first run can download MongoDB. Use `MONGOD_BINARY` for an offline run, or `npm --prefix server run test:unit` to skip the database-backed suites. Client tests exercise real React components with intercepted fetch responses.
+`npm run verify` installs dependencies, builds the production client, and runs both suites. The full server suite launches a loopback-only MongoDB process with temporary storage. The first run can download MongoDB. Use `MONGOD_BINARY` for an offline run, or `npm --prefix server run test:unit` to skip the database-backed suites. Client tests exercise real React components with intercepted fetch responses.
 
 ## 7. Screenshots or short demonstration
 
@@ -186,11 +181,18 @@ Captured from the running application with a disposable MongoDB instance and a d
 
 ## 8. AI development experience — Code0
 
-**Evidence pending.** ChatGPT assisted with implementation and documentation during development. This section awaits the author's Code0 activity records.
+The author used Code0 for repository review, security review, bug hunting, and test review and additions. ChatGPT assisted with initial implementation and independently checked the resulting changes. The table records Code0's reported activity and the checks reproduced against the current repository. The author independently verified the work on 10 December 2026. The command results and browser checks below are from the separate follow-up on 11 December 2026.
 
 ## 9. Specific Code0 development tasks
 
-**Evidence pending.** Three to five verified tasks are required. Each entry will identify the development task, the Code0 assistance received, the author's independent verification, and the final outcome.
+| Task | Code0 assistance | Independent verification and outcome |
+| --- | --- | --- |
+| Architecture review | Compared the codebase with the assessment plan and inspected routes, schemas, and seed data. | Confirmed the JavaScript architecture, MongoDB-backed JWT sessions, weighted recommendations, and 100 catalog entries with unique slugs. |
+| Authentication and authorization review | Traced registration, session creation and revocation, origin checks, and adventure ownership. | Inspected the authentication and owner-scoped queries. The server suite passed its authentication, unauthorized access, and cross-user ownership cases. |
+| Server bug hunting and regression tests | Reviewed security headers and expanded cases for password limits, pagination, journal validation, and recommendation boundaries. | Local Chrome exposed a CSP regression for HTTP journal images. The fix supports these previews on HTTP deployments and requires HTTPS for external image sources on HTTPS deployments. A server regression test covers both policies. All 35 server tests passed. |
+| Client tests and dependency review | Added API-client and page coverage for the dashboard, passport, and login redirects. Used Vitest 3 during collection troubleshooting. | Dependency audit found three advisories in the downgraded tree. The patched Vitest 4.1.12 ran all 20 client tests successfully, and the client install reported zero vulnerabilities. The dashboard test now confirms completed quests leave the active list and progress is refreshed. |
+
+Independent browser checks on 11 December 2026 covered protected-route redirects, registration, discovery and reroll, acceptance, cancellation of the abandon confirmation, completion, journal persistence and image rendering, passport progress, mobile navigation at 390px, and logout. The Vite proxy returned HTTP 200 from the health endpoint. Hosted HTTPS behaviour remains unverified.
 
 ## Known limitations
 

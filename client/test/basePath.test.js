@@ -12,3 +12,16 @@ test('API configuration rejects absolute URLs, network paths and URL delimiters'
     assert.throws(() => apiBasePath(value), /same-origin/);
   }
 });
+
+test('API configuration falls back for empty input and strips trailing slashes', () => {
+  assert.equal(apiBasePath(''), '/api/v1');
+  assert.equal(apiBasePath(undefined), '/api/v1');
+  assert.equal(apiBasePath('/custom/api///'), '/custom/api');
+  assert.equal(apiBasePath('/'), '');
+});
+
+test('API configuration rejects fragments, controls, spaces and non-path values', () => {
+  for (const value of ['api/v1', ' /api/v1', '/api v1', '/api\u0000v1', '/api\u007f', '/api#frag', '///api', '\\\\server\\api']) {
+    assert.throws(() => apiBasePath(value), /same-origin/);
+  }
+});
